@@ -71,18 +71,30 @@
             </div>
             <div class="field-row">
                 <div class="field">
-                    <label>취급량 (입력방식 선택)</label>
+                    <label>월 취급량 (입력란)</label>
                     <div class="input-group">
-                        <select id="qtyType" style="flex: 1.2;">
-                            <option value="month">월</option>
-                            <option value="once">1회/월</option>
-                        </select>
-                        <input type="number" id="qty" step="0.01" placeholder="숫자" style="flex: 1.5;">
+                        <input type="number" id="qty" step="0.01" placeholder="숫자" style="flex: 2;">
                         <select id="unit" style="flex: 1;">
                             <option value="L">L</option>
                             <option value="kg">kg</option>
                         </select>
                     </div>
+                </div>
+                <div class="field">
+                    <label>취급 빈도 (입력방식)</label>
+                    <select id="qtyType" onchange="toggleWorkTimeFields()">
+                        <option value="month">월 (전체 취급)</option>
+                        <option value="1">1회/월</option>
+                        <option value="2">2회/월</option>
+                        <option value="3">3회/월</option>
+                        <option value="4">4회/월</option>
+                        <option value="5">5회/월</option>
+                        <option value="6">6회/월</option>
+                        <option value="7">7회/월</option>
+                        <option value="8">8회/월</option>
+                        <option value="9">9회/월</option>
+                        <option value="10">10회/월</option>
+                    </select>
                 </div>
             </div>
         </div>
@@ -90,7 +102,7 @@
         <!-- 오른쪽: 작업 환경 및 특수 조건 -->
         <div class="card">
             <div class="card-title">2. 작업 환경 및 특수 조건</div>
-            <div class="field-row">
+            <div class="field-row" id="workTimeFields">
                 <div class="field">
                     <label>월 작업일수 (일)</label>
                     <input type="number" id="workDays" value="20" min="1" oninput="render()">
@@ -125,7 +137,7 @@
         <span class="output-label">📄 [산출 근거] HWP 복사용</span>
         <p class="copy-hint">※ 아래 박스 안의 내용을 드래그하여 복사 후 한글(HWP)에 붙여넣고 '굴림체'로 설정하세요.</p>
         <pre id="output-evidence">---------------------------------------------------------------------------------------------------
-   제품명             대상물질        함유량(%)    비중        취급량(L,kg)   시간당 소비량(g/hr)
+         제품명          대상물질   함유량(%)   비중        취급량(L,kg)      시간당 소비량(g/hr)  
 ===================================================================================================
 (데이터를 입력하세요)
 ---------------------------------------------------------------------------------------------------</pre>
@@ -136,7 +148,7 @@
         <span class="output-label">📋 [판정 결과] HWP 복사용</span>
         <p class="copy-hint">※ 동일하게 복사 후 HWP에서 '굴림체' 적용 시 줄이 완벽하게 맞습니다.</p>
         <pre id="output-result">---------------------------------------------------------------------------------------------------
- 제품명            대상물질    시간당 소비량(g/hr)  작업장 체적(㎥)  허용소비량(g/hr)       판정
+        제품명       대상물질  시간당 소비량(g/hr)  작업장 체적(㎥) 허용소비량(g/hr)      판정      
 ===================================================================================================
 (데이터를 입력하세요)
 ---------------------------------------------------------------------------------------------------</pre>
@@ -145,6 +157,16 @@
 
 <script>
     let dataList = [];
+
+    function toggleWorkTimeFields() {
+        const qtyType = document.getElementById('qtyType').value;
+        const workTimeFields = document.getElementById('workTimeFields');
+        if (qtyType === 'month') {
+            workTimeFields.style.display = 'flex';
+        } else {
+            workTimeFields.style.display = 'none';
+        }
+    }
 
     // 한글(2Byte)과 영문/숫자(1Byte)를 구분하여 문자열의 바이트 길이를 계산
     function getByteLen(str) {
@@ -167,6 +189,18 @@
         const strStr = String(str);
         const pad = target - getByteLen(strStr);
         return (pad > 0 ? ' '.repeat(pad) : '') + strStr;
+    }
+
+    // 목표 폭(target byte)에 맞춰 문자열을 가운데 정렬
+    function padC(str, target) {
+        const strStr = String(str);
+        const pad = target - getByteLen(strStr);
+        if (pad > 0) {
+            const padLeft = Math.floor(pad / 2);
+            const padRight = pad - padLeft;
+            return ' '.repeat(padLeft) + strStr + ' '.repeat(padRight);
+        }
+        return strStr;
     }
 
     function calcRoom() {
@@ -220,15 +254,19 @@
         const actualGrams = totalGrams * multiplier; // 함유량 적용
         
         // 월 취급: (일수 * 시간)으로 나누기
-        // 1회/월 취급: 작업시간을 나누지 않고 1회 사용량 전체를 시간당 소비량으로 직결
         if (qtyType === "month") {
             hourlyUsage = actualGrams / (days * hours);
-        } else {
-            hourlyUsage = actualGrams; 
+            displayQty = `월 ${qty}${unit}`;
+        } 
+        // 1회~10회 취급: 월 사용량을 N회로 분할 -> 1회 작업량이 곧 시간당 소비량(Max)
+        else {
+            const n = parseInt(qtyType);
+            hourlyUsage = actualGrams / n; 
+            
+            // "월 10L / 2 = 5L" 대신 간략하게 "N회/월 0.00kg" 형식으로 표기
+            const sessionQty = (qty / n).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+            displayQty = `${n}회/월 ${sessionQty}${unit}`;
         }
-        
-        const typeLabel = qtyType === "month" ? "월" : "1회/월";
-        displayQty = `${typeLabel} ${qty}${unit}`;
 
         const allowance = room / 15;
         const verdict = hourlyUsage > allowance ? "측정대상" : "측정비대상";
@@ -243,7 +281,7 @@
 
         render();
         
-        // 입력 후 편의를 위해 초기화 및 포커스
+        // 입력 후 편의를 위해 입력칸 부분 초기화 및 포커스
         document.getElementById('prodName').value = "";
         document.getElementById('name').value = "";
         document.getElementById('contentPct').value = "100";
@@ -252,34 +290,40 @@
     }
 
     function render() {
-        // 산출 근거 헤더
+        // 산출 근거 헤더 (99 dash 포맷 유지)
         let evidenceText = "---------------------------------------------------------------------------------------------------\n" +
-                           "   제품명             대상물질        함유량(%)    비중        취급량(L,kg)   시간당 소비량(g/hr)\n" +
+                           "         제품명          대상물질   함유량(%)   비중        취급량(L,kg)      시간당 소비량(g/hr)  \n" +
                            "===================================================================================================\n";
         
         // 판정 결과 헤더
         let resultText = "---------------------------------------------------------------------------------------------------\n" +
-                         " 제품명            대상물질    시간당 소비량(g/hr)  작업장 체적(㎥)  허용소비량(g/hr)       판정\n" +
+                         "        제품명       대상물질  시간당 소비량(g/hr)  작업장 체적(㎥) 허용소비량(g/hr)      판정      \n" +
                          "===================================================================================================\n";
 
-        dataList.forEach(d => {
-            // [산출근거 정렬 로직] 바이트 수 기반 패딩
-            const eProd = padR(d.prodName, 18);
-            const eName = padR(d.name, 15);
-            const ePct  = padR(d.contentPct, 12);
-            const eGrav = padR(d.displayGrav, 11);
-            const eQty  = padL(d.displayQty, 11);
-            const eHour = padL(d.hourly, 18);
-            evidenceText += `   ${eProd} ${eName} ${ePct} ${eGrav} ${eQty} ${eHour}\n`;
+        if (dataList.length === 0) {
+            evidenceText += "(데이터를 입력하세요)\n";
+            resultText += "(데이터를 입력하세요)\n";
+        }
 
-            // [판정결과 정렬 로직] 바이트 수 기반 패딩
-            const rProd = padR(d.prodName, 17);
-            const rName = padR(d.name, 11);
-            const rHour = padL(d.hourly, 18);
-            const rRoom = padL(String(d.room), 17);
-            const rAllow = padL(d.allow, 15);
-            const rVerd = padL(d.verdict, 17);
-            resultText += ` ${rProd} ${rName} ${rHour} ${rRoom} ${rAllow} ${rVerd}\n`;
+        dataList.forEach(d => {
+            // [산출근거 정렬 로직] HWP 고정폭(바이트 수) 기준 패딩 최적화 (가운데 정렬)
+            const eProd = padC(d.prodName, 19);
+            const eName = padC(d.name, 14);
+            const ePct  = padC(d.contentPct, 10);
+            const eGrav = padC(d.displayGrav, 9);
+            const eQty  = padC(d.displayQty, 22);
+            const eHour = padC(d.hourly, 22);
+            // 띄어쓰기 없이 패딩된 문자열을 직접 결합하여 완벽한 칼럼 간격 유지
+            evidenceText += `   ${eProd}${eName}${ePct}${eGrav}${eQty}${eHour}\n`;
+
+            // [판정결과 정렬 로직] HWP 고정폭(바이트 수) 기준 패딩 최적화 (가운데 정렬)
+            const rProd = padC(d.prodName, 16);
+            const rName = padC(d.name, 12);
+            const rHour = padC(d.hourly, 20);
+            const rRoom = padC(String(d.room), 16);
+            const rAllow = padC(d.allow, 17);
+            const rVerd = padC(d.verdict, 15);
+            resultText += `   ${rProd}${rName}${rHour}${rRoom}${rAllow}${rVerd}\n`;
         });
 
         const footer = "---------------------------------------------------------------------------------------------------";
@@ -287,7 +331,7 @@
         let evidenceFooterText = "";
         
         const hasMonth = dataList.some(d => d.qtyType === "month");
-        const hasOnce = dataList.some(d => d.qtyType === "once");
+        const hasOnce = dataList.some(d => d.qtyType !== "month");
         
         // 월 단위 취급량이 있거나 데이터가 비어있는 기본 상태일 때
         if (dataList.length === 0 || hasMonth) {
@@ -296,7 +340,7 @@
             evidenceFooterText += `\n* 소비량이 가장 많은 월 기준으로 산출함. (${days}일/월, ${hours}시간/1일 작업 기준)`;
         }
         
-        // 1회/월 취급량이 있을 때
+        // 1회~10회/월 취급량이 있을 때
         if (hasOnce) {
             evidenceFooterText += `\n* 소비량이 가장 많은 1시간 기준으로 산출함.`;
         }
@@ -319,13 +363,13 @@
     function resetAll() {
         if(confirm("모든 데이터를 초기화하시겠습니까?")) {
             dataList = [];
-            document.getElementById('output-evidence').innerText = "(데이터를 입력하세요)";
-            document.getElementById('output-result').innerText = "(데이터를 입력하세요)";
+            render();
         }
     }
 
     window.onload = function() {
         calcRoom();
+        toggleWorkTimeFields();
     };
 </script>
 
