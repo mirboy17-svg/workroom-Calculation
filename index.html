@@ -2,14 +2,18 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>통합 허용소비량 판정 대시보드</title>
     <style>
-        body { font-family: 'Malgun Gothic', sans-serif; padding: 20px; background-color: #eef2f5; color: #333; }
+        body { font-family: 'Malgun Gothic', sans-serif; padding: 20px; background-color: #eef2f5; color: #333; margin: 0; }
         .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.1); }
-        h1 { color: #0d47a1; font-size: 26px; border-bottom: 3px solid #1976d2; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: baseline; }
+        h1 { color: #0d47a1; font-size: 26px; border-bottom: 3px solid #1976d2; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px; }
         h1 span { font-size: 14px; font-weight: normal; color: #d32f2f; }
         
         .grid-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) {
+            .grid-layout { grid-template-columns: 1fr; }
+        }
         
         .card { background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #e0e0e0; }
         .card-title { font-size: 16px; font-weight: bold; margin-bottom: 15px; color: #1565c0; border-left: 4px solid #1565c0; padding-left: 10px; }
@@ -18,10 +22,10 @@
         .field { display: flex; flex-direction: column; flex: 1; }
         label { font-size: 13px; font-weight: bold; margin-bottom: 5px; color: #444; }
         input, select { padding: 9px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; width: 100%; box-sizing: border-box; }
+        input[readonly] { background-color: #e9ecef; color: #495057; font-weight: bold; }
         .input-group { display: flex; gap: 5px; }
         
         .note { font-size: 11px; color: #666; margin-top: 4px; }
-        .highlight-box { background: #fff3e0; border: 1px solid #ffe0b2; padding: 15px; border-radius: 5px; margin-bottom: 15px; }
         
         .btn-group { display: flex; gap: 10px; margin-top: 20px; margin-bottom: 30px; }
         button { flex: 1; padding: 15px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: 0.2s; font-size: 16px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
@@ -31,13 +35,40 @@
         .btn-reset:hover { background: #37474f; }
         
         .output-box { margin-top: 25px; }
-        .output-label { font-weight: bold; color: #2e7d32; margin-bottom: 8px; display: block; font-size: 16px; }
+        .output-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .output-label { font-weight: bold; color: #2e7d32; font-size: 16px; }
+        .btn-copy { background: #2e7d32; color: white; padding: 6px 12px; font-size: 12px; flex: none; border-radius: 4px; box-shadow: none; }
+        .btn-copy:hover { background: #1b5e20; }
+        
         pre { 
             background: #fff; border: 1px solid #333; padding: 20px; 
             font-family: '굴림체', 'BatangChe', monospace; font-size: 13px; 
-            line-height: 1.6; overflow-x: auto; white-space: pre; color: #000;
+            line-height: 1.6; overflow-x: auto; white-space: pre; color: #000; border-radius: 4px; margin: 0;
         }
-        .copy-hint { font-size: 12px; color: #555; margin-top: -5px; margin-bottom: 10px; font-weight: bold; }
+        .copy-hint { font-size: 12px; color: #555; margin-top: 0; margin-bottom: 10px; font-weight: bold; }
+
+        /* 커스텀 확인 모달 */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4); justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-box {
+            background: white; padding: 24px; border-radius: 10px; max-width: 340px; width: 90%;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2); text-align: center;
+        }
+        .modal-box p { margin: 0 0 20px 0; font-size: 15px; font-weight: bold; color: #333; }
+        .modal-btns { display: flex; gap: 10px; }
+        .modal-btns button { padding: 10px; font-size: 14px; }
+        .btn-confirm { background: #d32f2f; color: white; }
+        .btn-cancel { background: #9e9e9e; color: white; }
+        
+        /* 토스트 알림 */
+        .toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 10px 20px; border-radius: 20px;
+            font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 1001;
+        }
+        .toast.show { opacity: 1; }
     </style>
 </head>
 <body>
@@ -119,8 +150,7 @@
             </div>
             <div class="field-row">
                 <div class="field">
-                    <label>적용 체적 (㎥) <span id="volAlert" style="color:#d32f2f; font-size:11px; display:none; font-weight:normal;">* 150㎥ 초과로 150 적용됨</span></label>
-                    <!-- 사용자가 임의로 값을 바꿔 꼬이지 않도록 직접 계산을 강제(readonly) -->
+                    <label>적용 체적 (㎥) <span id="heightAlert" style="color:#d32f2f; font-size:11px; display:none; font-weight:normal;">* 높이 4m 초과로 4m 적용됨 </span><span id="volAlert" style="color:#d32f2f; font-size:11px; display:none; font-weight:normal;">* 150㎥ 초과로 150 적용됨</span></label>
                     <input type="number" id="room" value="150" readonly>
                 </div>
             </div>
@@ -129,13 +159,16 @@
     
     <div class="btn-group">
         <button class="btn-add" onclick="processAll()">데이터 추가 및 HWP 양식 생성</button>
-        <button class="btn-reset" onclick="resetAll()">초기화</button>
+        <button class="btn-reset" onclick="openResetModal()">초기화</button>
     </div>
 
     <!-- 출력 영역 1 -->
     <div class="output-box">
-        <span class="output-label">📄 [산출 근거] HWP 복사용</span>
-        <p class="copy-hint">※ 아래 박스 안의 내용을 드래그하여 복사 후 한글(HWP)에 붙여넣고 '굴림체'로 설정하세요.</p>
+        <div class="output-header">
+            <span class="output-label">📄 [산출 근거] HWP 복사용</span>
+            <button class="btn-copy" onclick="copyText('output-evidence')">복사하기</button>
+        </div>
+        <p class="copy-hint">※ 아래 박스 안의 내용을 복사 후 한글(HWP)에 붙여넣고 '굴림체'로 설정하세요.</p>
         <pre id="output-evidence">---------------------------------------------------------------------------------------------------
          제품명          대상물질   함유량(%)   비중        취급량(L,kg)      시간당 소비량(g/hr)  
 ===================================================================================================
@@ -145,7 +178,10 @@
 
     <!-- 출력 영역 2 -->
     <div class="output-box">
-        <span class="output-label">📋 [판정 결과] HWP 복사용</span>
+        <div class="output-header">
+            <span class="output-label">📋 [판정 결과] HWP 복사용</span>
+            <button class="btn-copy" onclick="copyText('output-result')">복사하기</button>
+        </div>
         <p class="copy-hint">※ 동일하게 복사 후 HWP에서 '굴림체' 적용 시 줄이 완벽하게 맞습니다.</p>
         <pre id="output-result">---------------------------------------------------------------------------------------------------
         제품명       대상물질  시간당 소비량(g/hr)  작업장 체적(㎥) 허용소비량(g/hr)      판정      
@@ -154,6 +190,20 @@
 ---------------------------------------------------------------------------------------------------</pre>
     </div>
 </div>
+
+<!-- 초기화 확인 모달 -->
+<div class="modal-overlay" id="resetModal">
+    <div class="modal-box">
+        <p>모든 데이터를 초기화하시겠습니까?</p>
+        <div class="modal-btns">
+            <button class="btn-confirm" onclick="confirmReset()">초기화</button>
+            <button class="btn-cancel" onclick="closeResetModal()">취소</button>
+        </div>
+    </div>
+</div>
+
+<!-- 토스트 알림 -->
+<div class="toast" id="toast">클립보드에 복사되었습니다!</div>
 
 <script>
     let dataList = [];
@@ -207,11 +257,15 @@
         const w = parseFloat(document.getElementById('dimW').value) || 0;
         const l = parseFloat(document.getElementById('dimL').value) || 0;
         const h = parseFloat(document.getElementById('dimH').value) || 0;
-        const calcVol = w * l * h;
+        const appliedH = h > 4 ? 4 : h;
+        const calcVol = w * l * appliedH;
         
         const roomInput = document.getElementById('room');
+        const heightAlert = document.getElementById('heightAlert');
         const alertSpan = document.getElementById('volAlert');
         
+        heightAlert.style.display = h > 4 ? 'inline' : 'none';
+
         if (calcVol > 150) {
             roomInput.value = 150;
             alertSpan.style.display = 'inline';
@@ -219,7 +273,7 @@
             roomInput.value = calcVol;
             alertSpan.style.display = 'none';
         }
-        render(); // 실시간으로 하단 텍스트 갱신
+        render();
     }
 
     function processAll() {
@@ -248,22 +302,15 @@
             totalGrams = qty * 1000;
         }
         
-        // kg을 선택하더라도 산출근거 표에는 비중 값을 항상 표시
         displayGrav = grav.toFixed(3);
+        const actualGrams = totalGrams * multiplier;
         
-        const actualGrams = totalGrams * multiplier; // 함유량 적용
-        
-        // 월 취급: (일수 * 시간)으로 나누기
         if (qtyType === "month") {
             hourlyUsage = actualGrams / (days * hours);
             displayQty = `월 ${qty}${unit}`;
-        } 
-        // 1회~10회 취급: 월 사용량을 N회로 분할 -> 1회 작업량이 곧 시간당 소비량(Max)
-        else {
+        } else {
             const n = parseInt(qtyType);
             hourlyUsage = actualGrams / n; 
-            
-            // "월 10L / 2 = 5L" 대신 간략하게 "N회/월 0.00kg" 형식으로 표기
             const sessionQty = (qty / n).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
             displayQty = `${n}회/월 ${sessionQty}${unit}`;
         }
@@ -273,7 +320,7 @@
 
         dataList.push({
             prodName, name, qtyType,
-            contentPct: (contentPct % 1 === 0 ? contentPct : contentPct.toFixed(1)), // 소수점 깔끔하게
+            contentPct: (contentPct % 1 === 0 ? contentPct : contentPct.toFixed(1)),
             displayQty, displayGrav, 
             hourly: hourlyUsage.toFixed(2), 
             room, allow: allowance.toFixed(1), verdict
@@ -281,7 +328,6 @@
 
         render();
         
-        // 입력 후 편의를 위해 입력칸 부분 초기화 및 포커스
         document.getElementById('prodName').value = "";
         document.getElementById('name').value = "";
         document.getElementById('contentPct').value = "100";
@@ -290,12 +336,10 @@
     }
 
     function render() {
-        // 산출 근거 헤더 (99 dash 포맷 유지)
         let evidenceText = "---------------------------------------------------------------------------------------------------\n" +
                            "         제품명          대상물질   함유량(%)   비중        취급량(L,kg)      시간당 소비량(g/hr)  \n" +
                            "===================================================================================================\n";
         
-        // 판정 결과 헤더
         let resultText = "---------------------------------------------------------------------------------------------------\n" +
                          "        제품명       대상물질  시간당 소비량(g/hr)  작업장 체적(㎥) 허용소비량(g/hr)      판정      \n" +
                          "===================================================================================================\n";
@@ -306,17 +350,14 @@
         }
 
         dataList.forEach(d => {
-            // [산출근거 정렬 로직] HWP 고정폭(바이트 수) 기준 패딩 최적화 (가운데 정렬)
             const eProd = padC(d.prodName, 19);
             const eName = padC(d.name, 14);
             const ePct  = padC(d.contentPct, 10);
             const eGrav = padC(d.displayGrav, 9);
             const eQty  = padC(d.displayQty, 22);
             const eHour = padC(d.hourly, 22);
-            // 띄어쓰기 없이 패딩된 문자열을 직접 결합하여 완벽한 칼럼 간격 유지
             evidenceText += `   ${eProd}${eName}${ePct}${eGrav}${eQty}${eHour}\n`;
 
-            // [판정결과 정렬 로직] HWP 고정폭(바이트 수) 기준 패딩 최적화 (가운데 정렬)
             const rProd = padC(d.prodName, 16);
             const rName = padC(d.name, 12);
             const rHour = padC(d.hourly, 20);
@@ -333,38 +374,60 @@
         const hasMonth = dataList.some(d => d.qtyType === "month");
         const hasOnce = dataList.some(d => d.qtyType !== "month");
         
-        // 월 단위 취급량이 있거나 데이터가 비어있는 기본 상태일 때
         if (dataList.length === 0 || hasMonth) {
             const days = document.getElementById('workDays').value || 20;
             const hours = document.getElementById('workHours').value || 8;
             evidenceFooterText += `\n* 소비량이 가장 많은 월 기준으로 산출함. (${days}일/월, ${hours}시간/1일 작업 기준)`;
         }
-        
-        // 1회~10회/월 취급량이 있을 때
-        if (hasOnce) {
-            evidenceFooterText += `\n* 소비량이 가장 많은 1시간 기준으로 산출함.`;
-        }
-
-        const w = document.getElementById('dimW').value || 0;
-        const l = document.getElementById('dimL').value || 0;
-        const h = document.getElementById('dimH').value || 0;
-        const calcVol = w * l * h;
+        const w = parseFloat(document.getElementById('dimW').value) || 0;
+        const l = parseFloat(document.getElementById('dimL').value) || 0;
+        const h = parseFloat(document.getElementById('dimH').value) || 0;
+        const appliedH = h > 4 ? 4 : h;
+        const calcVol = w * l * appliedH;
         
         if (calcVol > 150) {
-            evidenceFooterText += `\n* 작업장 체적 : 가로 ${w}m, 세로 ${l}m, 높이 ${h}m = ${calcVol}㎥ 이나 150㎥을 초과하여 공기 부피를 150㎥을 적용함.`;
+            evidenceFooterText += `\n* 작업장 체적 : 가로 ${w}m, 세로 ${l}m, 높이 ${appliedH}m = ${calcVol}㎥ 이나 150㎥을 초과하여 공기 부피를 150㎥을 적용함.`;
         } else {
-            evidenceFooterText += `\n* 작업장 체적 : 가로 ${w}m, 세로 ${l}m, 높이 ${h}m = ${calcVol}㎥ 적용함.`;
+            evidenceFooterText += `\n* 작업장 체적 : 가로 ${w}m, 세로 ${l}m, 높이 ${appliedH}m = ${calcVol}㎥ 적용함.`;
+        }
+
+        if (h > 4) {
+            evidenceFooterText += `\n* 바닥으로부터 높이 4m 이상일 경우 산업안전보건기준에 관한 규칙 제84조 제1항에 의거 4m 를 최대 높이로 적용함.`;
         }
 
         document.getElementById('output-evidence').innerText = evidenceText + footer + evidenceFooterText;
         document.getElementById('output-result').innerText = resultText + footer;
     }
 
-    function resetAll() {
-        if(confirm("모든 데이터를 초기화하시겠습니까?")) {
-            dataList = [];
-            render();
-        }
+    function openResetModal() {
+        document.getElementById('resetModal').style.display = 'flex';
+    }
+    function closeResetModal() {
+        document.getElementById('resetModal').style.display = 'none';
+    }
+    function confirmReset() {
+        dataList = [];
+        render();
+        closeResetModal();
+        showToast('모든 데이터가 초기화되었습니다.');
+    }
+
+    function copyText(elementId) {
+        const text = document.getElementById(elementId).innerText;
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast('클립보드에 복사되었습니다!');
+    }
+
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.innerText = msg;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
     }
 
     window.onload = function() {
